@@ -1,0 +1,68 @@
+# Three companies. Each runs the SAME connector code with its own config and its OWN database.
+# There is no shared database and no central server: connectors call each other directly.
+name: mini-dataspace
+
+x-connector: &connector
+  image: mini-dataspace/connector
+  build: ./connector
+  restart: unless-stopped
+
+x-postgres: &postgres
+  image: postgres:16-alpine
+  restart: unless-stopped
+  environment:
+    POSTGRES_DB: connector
+    POSTGRES_USER: connector
+    POSTGRES_PASSWORD: connector # local demo only
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U connector"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
+services:
+  # --- Supplier A: the PROVIDER of battery CO2 data ---
+  db-supplier: *postgres
+  connector-supplier:
+    <<: *connector
+    environment:
+      PARTICIPANT_ID: SupplierA
+      PARTICIPANT_NAME: Supplier A GmbH (battery cells)
+      MEMBERSHIPS: catena-x
+      DB_URL: jdbc:postgresql://db-supplier:5432/connector
+    ports: ["8081:8080"]
+    depends_on:
+      db-supplier: { condition: service_healthy }
+
+  # --- BMW: a CONSUMER that is a Catena-X member ---
+  db-bmw: *postgres
+  connector-bmw:
+    <<: *connector
+    environment:
+      PARTICIPANT_ID: BMW
+      PARTICIPANT_NAME: BMW (car maker)
+      MEMBERSHIPS: catena-x
+      DB_URL: jdbc:postgresql://db-bmw:5432/connector
+    ports: ["8082:8080"]
+    depends_on:
+      db-bmw: { condition: service_healthy }
+
+  # --- Startup GmbH: a CONSUMER that is NOT a member ---
+  db-startup: *postgres
+  connector-startup:
+    <<: *connector
+    environment:
+      PARTICIPANT_ID: StartupGmbH
+      PARTICIPANT_NAME: Startup GmbH
+      MEMBERSHIPS: ""
+      DB_URL: jdbc:postgresql://db-startup:5432/connector
+    ports: ["8083:8080"]
+    depends_on:
+      db-startup: { condition: service_healthy }
+
+  # --- The demo UI (React), served by nginx on http://localhost:3000 ---
+  ui:
+    build: ./ui
+    restart: unless-stopped
+    ports: ["3000:80"]
+    depends_on: [connector-supplier, connector-bmw, connector-startup]

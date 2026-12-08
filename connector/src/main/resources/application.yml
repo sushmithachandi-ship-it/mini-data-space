@@ -1,0 +1,20 @@
+# One connector = one company. docker-compose starts this same app three times,
+# each time with different environment variables (who am I, which database, which memberships).
+server:
+  port: 8080
+
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/connector}
+    username: ${DB_USER:connector}
+    password: ${DB_PASSWORD:connector}
+  jpa:
+    hibernate:
+      ddl-auto: update # creates the tables on startup. Fine for a demo; real projects use migrations (Flyway/Liquibase).
+    open-in-view: false
+
+connector:
+  participant-id: ${PARTICIPANT_ID:SupplierA}
+  participant-name: ${PARTICIPANT_NAME:Supplier A GmbH}
+  # Comma-separated, e.g. "catena-x". Empty = member of nothing.
+  memberships: ${MEMBERSHIPS:}
